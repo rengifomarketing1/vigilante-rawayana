@@ -98,8 +98,89 @@ def telegram(cfg, text):
         return False
 
 
+_STATE = None  # estado de la revision actual (para el modo insistente)
+
+
+def secreto(cfg, env, key):
+    return (os.environ.get(env) or str(cfg.get(key, ""))).strip("﻿ \r\n\t")
+
+
+def ntfy(cfg, title, body, link="", urgente=False):
+    """Notificacion push en la app ntfy (iPhone/Android)."""
+    topic = secreto(cfg, "NTFY_TOPIC", "ntfy_topic")
+    if not topic:
+        return False
+    data = {"topic": topic, "title": title[:120], "message": (body or title)[:1500],
+            "priority": 5 if urgente else 4, "tags": ["rotating_light" if urgente else "ticket"]}
+    if link.startswith("http"):
+        data["click"] = link
+        data["actions"] = [{"action": "view", "label": "Abrir", "url": link}]
+    try:
+        req = urllib.request.Request("https://ntfy.sh/", data=json.dumps(data).encode(),
+                                     headers={"Content-Type": "application/json", "User-Agent": UA})
+        urllib.request.urlopen(req, timeout=20)
+        return True
+    except Exception as e:
+        log(f"ntfy error: {e}")
+        return False
+
+
+def llamar(cfg, texto):
+    """Llamada de voz por Telegram (CallMeBot)."""
+    user = secreto(cfg, "CALLMEBOT_USER", "callmebot_user")
+    if not user:
+        return False
+    q = urllib.parse.urlencode({"user": user, "text": texto[:250], "lang": "es-US-Standard-A",
+                                "rpt": "3", "cc": "missed"})
+    try:
+        r = fetch("https://api.callmebot.com/start.php?" + q, timeout=60)
+        txt = re.sub(r"<[^>]+>", " ", r)
+        txt = re.sub(r"\s+", " ", txt).strip()[:200]
+        log(f"llamada: {txt}")
+        return True
+    except Exception as e:
+        log(f"llamada error: {e}")
+        return False
+
+
+def critico(cfg, title, body, link="", voz=None):
+    """Aviso importante: Telegram + ntfy urgente + llamada, y activa el modo insistente (solo en la nube)."""
+    telegram(cfg, f"🚨🚨🚨 {title.upper()}\n\n{body}\n\n👉 {link}\n\nResponde /ok para que deje de insistir.")
+    ntfy(cfg, title, body, link, urgente=True)
+    llamar(cfg, voz or f"Atención Roger. {title}. Revisa Telegram ya.")
+    if _STATE is not None:
+        ahora = time.time()
+        _STATE["insistir"] = {"titulo": title, "texto": body, "link": link, "desde": ahora,
+                              "ultimo_msg": ahora, "ultima_llamada": ahora, "n": 0}
+
+
+def insistir(cfg, state):
+    ins = state.get("insistir")
+    if not ins:
+        return
+    ahora = time.time()
+    if ahora - ins["desde"] > 60 * 60:  # maximo 1 hora insistiendo
+        telegram(cfg, "⏹ Dejé de insistir (pasó 1 hora). Escribe /estado para ver lo último.")
+        state.pop("insistir")
+        return
+    if ahora - ins["ultimo_msg"] >= 100:
+        ins["n"] += 1
+        ins["ultimo_msg"] = ahora
+        telegram(cfg, f"🔁 ({ins['n']}) {ins['titulo'].upper()}\n\n{ins['texto']}\n👉 {ins['link']}\n\nResponde /ok para que pare.")
+        ntfy(cfg, f"🔁 {ins['titulo']}", ins["texto"], ins["link"], urgente=True)
+    if ahora - ins["ultima_llamada"] >= 10 * 60:
+        ins["ultima_llamada"] = ahora
+        llamar(cfg, f"Atención Roger. Sigue pendiente: {ins['titulo']}. Responde o k en Telegram.")
+
+
 def alert(cfg, title, body, link="", prueba=False):
     log(f"ALERTA: {title} | {body} | {link}")
+    if IN_CLOUD and not prueba:
+        with ALERTS.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"fecha": datetime.now().isoformat(timespec="seconds"), "titulo": title,
+                                "detalle": body, "link": link}, ensure_ascii=False) + "\n")
+        critico(cfg, title, body, link, voz="Atención Roger. Hay una noticia nueva sobre la preventa de Rawayana. Revisa Telegram ya.")
+        return
     if not prueba:
         with ALERTS.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"fecha": datetime.now().isoformat(timespec="seconds"), "titulo": title,
@@ -172,8 +253,13 @@ def check_reminders(cfg, state):
                   "Ten listo: sesión iniciada en la boletera, cédula, tarjeta con saldo/límite "
                   "(y una de respaldo), buena conexión.")
     log(f"RECORDATORIO: {titulo}")
-    if IN_CLOUD:
+    if IN_CLOUD and m <= 10:  # 10 min antes y al abrir: todo a fondo + insistir
+        voz = ("Atención Roger. Abrió la preventa de Rawayana. Entra ya." if m == 0 else
+               "Atención Roger. En diez minutos abre la preventa de Rawayana. Prepárate.")
+        critico(cfg, titulo, cuerpo.split("\n", 2)[-1], p.get("link", ""), voz=voz)
+    elif IN_CLOUD:
         telegram(cfg, cuerpo)
+        ntfy(cfg, titulo, cuerpo, p.get("link", ""))
     else:
         toast(titulo, f"{fmt_fecha(t)}\n{link}")
 
@@ -186,7 +272,8 @@ AYUDA = ("🤖 Vigilante Rawayana — comandos:\n\n"
          "/donde Banesco / MiTickera… → guarda por dónde se vende.\n"
          "/nota texto → cualquier dato (tarjeta requerida, precios…).\n"
          "/estado → qué sé hasta ahora.\n"
-         "/borrar → borra la fecha guardada.\n\n"
+         "/borrar → borra la fecha guardada.\n"
+         "/ok → para el modo insistente (cuando te estoy avisando algo urgente).\n\n"
          "Reviso cada ~5 minutos, así que la respuesta puede tardar unos minutos.")
 
 
@@ -241,6 +328,11 @@ def process_commands(cfg, state):
                           f"🔗 Link: {p.get('link', '—')}\n📝 Nota: {p.get('nota', '—')}\n\n"
                           f"🔎 Última revisión: {state.get('ultima_revision', '—')} (UTC)\n"
                           f"Vigilando {len(cfg['news_queries'])} búsquedas de noticias y {len(cfg['pages'])} páginas.")
+        elif cmd in ("/ok", "ok"):
+            if state.pop("insistir", None):
+                telegram(cfg, "👍 Listo, dejo de insistir. ¡Ve por esas entradas!")
+            else:
+                telegram(cfg, "👍 No había nada pendiente.")
         elif cmd in ("/start", "/ayuda", "/help"):
             telegram(cfg, AYUDA)
 
@@ -341,12 +433,22 @@ def main():
         print("Listo: chat_id guardado en config.json. Mandando prueba...")
         alert(cfg, "PRUEBA vigilante Rawayana", "Telegram conectado.", "https://rawayana.com", prueba=True)
         return
+    if "--prueba-ntfy" in sys.argv:
+        print("ntfy:", ntfy(cfg, "PRUEBA Rawayana 🚨", "Si ves esto en tu iPhone, ntfy funciona.", "https://rawayana.com", urgente=True))
+        return
+    if "--prueba-llamada" in sys.argv:
+        print("llamada:", llamar(cfg, "Hola Roger. Esta es una prueba del vigilante de Rawayana. Si me escuchas, las llamadas funcionan."))
+        print(LOG.read_text(encoding="utf-8").splitlines()[-1])
+        return
     if "--prueba" in sys.argv:
         alert(cfg, "PRUEBA vigilante Rawayana", "Si ves esto, los avisos funcionan.", "https://rawayana.com", prueba=True)
         return
+    global _STATE
     state = load_json(STATE, {})
     if IN_CLOUD:
+        _STATE = state
         process_commands(cfg, state)  # solo la nube responde comandos (evita respuestas dobles)
+        insistir(cfg, state)
     check_reminders(cfg, state)
     check_news(cfg, state)
     check_pages(cfg, state)
