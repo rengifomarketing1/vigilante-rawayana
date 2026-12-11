@@ -1,0 +1,92 @@
+{
+ "news_seen": [
+  "7108d8fb83d8caa6",
+  "664f1d2bd30bac74",
+  "88919b597f0d4b23",
+  "7d12f17621c8d262",
+  "4bf53feedae442d4",
+  "65db47f439ed2fa9",
+  "010340dfa8c3efc6",
+  "145b8f52d65e3faa",
+  "aea78b1939dd1d1c",
+  "9eb7980ed571b2af",
+  "f79d7de8fa87d35a",
+  "581801f9fccbce67",
+  "cfb3bc51cdcd06aa",
+  "933c9c356f6d5dcc",
+  "47943e7698ad004d",
+  "f4dbe67f92fe2877",
+  "96c41c7cf27dc3a6",
+  "0a47135dc8a464c1",
+  "9679416f5e54d5a2",
+  "fb1b7b7ec2eb2182",
+  "cceef521bae4d597",
+  "b7de4349c970b602",
+  "674e6eda43451b60",
+  "b14deae813a25452",
+  "4a5be6c2f194e5ba",
+  "24fcb08a73cb66e4",
+  "521fbb5512d2fa6c",
+  "91e1dd645aa46cf4",
+  "34ee6caec8c9f12c",
+  "d94f23a4b4ded193",
+  "fce6fb0a2dedf15f",
+  "9d448891a2383a73",
+  "4261b6b33d3865f9",
+  "9a7e09eccb3359b9",
+  "8bc5d7d85ecafd24",
+  "8c393c8544a969a6",
+  "e0a1f9a5847f011e",
+  "0f140722113f72b7",
+  "1722877ce0e15ddf",
+  "e709080465243b78",
+  "c2db3e5f76e57785",
+  "e6bfd0f84f824262",
+  "f2c5d6202e192e14",
+  "b863d06ccd7a59ee",
+  "68ffdabd3f71b41d",
+  "2999acb8064d89de",
+  "0363bbe0856ed20e",
+  "8cfefd8c4bc4dec7",
+  "33627bddcf48fb4b",
+  "55e826008d84f23c",
+  "92b0ec715049ed33",
+  "47a9818f289f66f1",
+  "7bbee61c3f929def",
+  "d1235bfd7681b527",
+  "65ad61aa3cfd7502"
+ ],
+ "news_baseline_done": true,
+ "pages": {
+  "https://rawayana.com": {
+   "links": [
+    "https://fonts.googleapis.com",
+    "https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Space+Mono&display=swap",
+    "https://music.apple.com/us/artist/rawayana/442661985",
+    "https://open.spotify.com/artist/2AbQwU2cuEGfD465wCXlg2",
+    "https://www.dondeeselafter.com",
+    "https://www.instagram.com/rawayana/",
+    "https://www.youtube.com/channel/UC6EKNZeSDVNblZ8x9BUfeyA",
+    "https://x.com/rawayana"
+   ]
+  },
+  "https://ticketplate.com": {
+   "found": false
+  },
+  "https://www.banesco.com/": {
+   "found": false
+  }
+ },
+ "ultima_revision": "2026-12-11T13:46:46",
+ "news_queries_baselined": [
+  "58 Nation Rawayana",
+  "Banesco preventa concierto",
+  "Concerts Music Venezuela Rawayana",
+  "Rawayana \"Dónde es el after\" Caracas",
+  "Rawayana Banesco",
+  "Rawayana boletos Monumental",
+  "Rawayana entradas Caracas",
+  "Rawayana preventa",
+  "Rawayana tickets Venezuela 2027"
+ ]
+}

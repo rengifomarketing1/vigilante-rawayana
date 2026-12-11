@@ -1,0 +1,50 @@
+{
+    "telegram_bot_token":  "",
+    "telegram_chat_id":  "",
+    "news_queries":  [
+                         "Rawayana preventa",
+                         "Rawayana entradas Caracas",
+                         "Rawayana boletos Monumental",
+                         "Rawayana tickets Venezuela 2027",
+                         "Rawayana Banesco",
+                         "Banesco preventa concierto",
+                         "Concerts Music Venezuela Rawayana",
+                         "58 Nation Rawayana",
+                         "Rawayana \"Dónde es el after\" Caracas"
+                     ],
+    "news_keywords":  [
+                          "preventa",
+                          "pre-venta",
+                          "entradas",
+                          "boletos",
+                          "boletería",
+                          "boleteria",
+                          "tickets",
+                          "venta",
+                          "banesco",
+                          "taquilla",
+                          "precios"
+                      ],
+    "news_must_include_any":  [
+                                  "rawayana"
+                              ],
+    "pages":  [
+                  {
+                      "name":  "Web oficial Rawayana",
+                      "url":  "https://rawayana.com",
+                      "mode":  "links"
+                  },
+                  {
+                      "name":  "Ticketplate",
+                      "url":  "https://ticketplate.com",
+                      "mode":  "keyword",
+                      "keyword":  "rawayana"
+                  },
+                  {
+                      "name":  "Banesco (inicio)",
+                      "url":  "https://www.banesco.com/",
+                      "mode":  "keyword",
+                      "keyword":  "rawayana"
+                  }
+              ]
+}
