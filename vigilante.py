@@ -20,13 +20,19 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 CONFIG = BASE / "config.json"
 STATE = BASE / "estado.json"
+PREVENTA = BASE / "preventa.json"   # fecha/link de la preventa cuando se sepa
+PREVENTA_RAW = "https://raw.githubusercontent.com/rengifomarketing1/vigilante-rawayana/main/preventa.json"
+VE = timezone(timedelta(hours=-4))  # hora de Venezuela
+IN_CLOUD = bool(os.environ.get("GITHUB_ACTIONS"))
+# minutos antes de la apertura en que se avisa
+RECORDATORIOS = [(1440, "24 horas"), (180, "3 horas"), (60, "1 hora"), (30, "30 minutos"), (10, "10 minutos"), (0, "0")]
 ALERTS = BASE / "alertas.jsonl"
 LOG = BASE / "registro.log"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
@@ -99,7 +105,148 @@ def alert(cfg, title, body, link="", prueba=False):
             f.write(json.dumps({"fecha": datetime.now().isoformat(timespec="seconds"), "titulo": title,
                                 "detalle": body, "link": link}, ensure_ascii=False) + "\n")
     toast(title, f"{body}\n{link}"[:250])
-    telegram(cfg, f"🎟️ {title}\n\n{body}\n{link}".strip())
+    telegram(cfg, f"🚨🎟️ {title.upper()}\n\n{body}\n\n👉 Ábrelo YA: {link}\n\n"
+                  "Si ya sabes la fecha de la preventa, mándame:\n/fecha 15/01/2027 10:00".strip())
+
+
+# ---------------------------------------------------------------- preventa
+def load_preventa():
+    """Lee la fecha de la preventa: archivo local en la nube, o la copia de GitHub desde la PC."""
+    if IN_CLOUD or not PREVENTA_RAW:
+        return load_json(PREVENTA, {})
+    try:
+        return json.loads(fetch(PREVENTA_RAW + f"?t={int(time.time())}", timeout=15))
+    except Exception:
+        return load_json(PREVENTA, {})
+
+
+def parse_fecha(txt):
+    txt = txt.strip()
+    for fmt in ("%d/%m/%Y %H:%M", "%d/%m/%y %H:%M", "%Y-%m-%d %H:%M", "%d-%m-%Y %H:%M", "%d/%m/%Y %I:%M%p", "%d/%m/%Y %I:%M %p"):
+        try:
+            return datetime.strptime(txt.upper().replace(".", ""), fmt).replace(tzinfo=VE)
+        except ValueError:
+            pass
+    m = re.match(r"(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$", txt)  # 15/01 10:00 (año actual o siguiente)
+    if m:
+        now = datetime.now(VE)
+        d = datetime(now.year, int(m[2]), int(m[1]), int(m[3] or 9), int(m[4] or 0), tzinfo=VE)
+        return d if d > now - timedelta(days=1) else d.replace(year=now.year + 1)
+    return None
+
+
+def fmt_fecha(d):
+    dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+    return f"{dias[d.weekday()]} {d:%d/%m/%Y} a las {d:%I:%M %p} (hora Venezuela)"
+
+
+def check_reminders(cfg, state):
+    p = load_preventa()
+    if not p.get("inicio"):
+        return
+    try:
+        t = datetime.fromisoformat(p["inicio"])
+    except ValueError:
+        return
+    now = datetime.now(VE)
+    if now > t + timedelta(hours=2):
+        return
+    enviados = state.setdefault("recordatorios", {}).setdefault(p["inicio"], [])
+    vencidos = [(m, lbl) for m, lbl in RECORDATORIOS if m not in enviados and now >= t - timedelta(minutes=m)]
+    if not vencidos:
+        return
+    m, lbl = min(vencidos)  # solo el mas cercano, para no mandar varios juntos
+    enviados.extend(x for x, _ in vencidos)
+    link = p.get("link") or "(link aún no confirmado: revisa las noticias)"
+    donde = f"\n📍 {p['donde']}" if p.get("donde") else ""
+    nota = f"\n📝 {p['nota']}" if p.get("nota") else ""
+    if m == 0:
+        titulo = "¡ABRIÓ LA PREVENTA DE RAWAYANA!"
+        cuerpo = f"🚨🚨🚨 {titulo}\n\n👉 ENTRA YA: {link}{donde}{nota}\n\nSi hay fila virtual, no recargues la página."
+    else:
+        mins = max(1, round((t - now).total_seconds() / 60))
+        falta = (f"{mins // 1440} día(s) y {mins % 1440 // 60} h" if mins >= 1440 else
+                 f"{mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"{mins} minutos")
+        titulo = f"Faltan {falta} para la preventa de Rawayana"
+        cuerpo = (f"⏰ {titulo}\n\n🗓 {fmt_fecha(t)}{donde}\n🔗 {link}{nota}\n\n"
+                  "Ten listo: sesión iniciada en la boletera, cédula, tarjeta con saldo/límite "
+                  "(y una de respaldo), buena conexión.")
+    log(f"RECORDATORIO: {titulo}")
+    if IN_CLOUD:
+        telegram(cfg, cuerpo)
+    else:
+        toast(titulo, f"{fmt_fecha(t)}\n{link}")
+
+
+# ------------------------------------------------------- comandos Telegram
+AYUDA = ("🤖 Vigilante Rawayana — comandos:\n\n"
+         "/fecha 15/01/2027 10:00 → guarda la fecha y hora de la preventa (hora Venezuela) y activa "
+         "recordatorios 24 h, 3 h, 1 h, 30 min, 10 min y al abrir.\n"
+         "/link https://... → guarda el link de compra.\n"
+         "/donde Banesco / MiTickera… → guarda por dónde se vende.\n"
+         "/nota texto → cualquier dato (tarjeta requerida, precios…).\n"
+         "/estado → qué sé hasta ahora.\n"
+         "/borrar → borra la fecha guardada.\n\n"
+         "Reviso cada ~5 minutos, así que la respuesta puede tardar unos minutos.")
+
+
+def process_commands(cfg, state):
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or cfg.get("telegram_bot_token", "")).strip("﻿ \r\n\t")
+    chat = (os.environ.get("TELEGRAM_CHAT_ID") or str(cfg.get("telegram_chat_id", ""))).strip("﻿ \r\n\t")
+    if not token or not chat:
+        return
+    off = state.get("tg_offset", 0)
+    try:
+        upd = json.loads(fetch(f"https://api.telegram.org/bot{token}/getUpdates?timeout=0&offset={off}"))
+    except Exception as e:
+        log(f"telegram getUpdates error: {e}")
+        return
+    for u in upd.get("result", []):
+        state["tg_offset"] = u["update_id"] + 1
+        msg = u.get("message") or {}
+        if str(msg.get("chat", {}).get("id")) != chat:
+            continue  # solo obedece a tu chat
+        text = (msg.get("text") or "").strip()
+        cmd, _, arg = text.partition(" ")
+        cmd = cmd.split("@")[0].lower()
+        p = load_json(PREVENTA, {})
+        if cmd == "/fecha":
+            d = parse_fecha(arg)
+            if not d:
+                telegram(cfg, "No entendí la fecha. Ejemplo: /fecha 15/01/2027 10:00")
+                continue
+            p["inicio"] = d.isoformat()
+            save_preventa(p)
+            prox = [f"• {lbl if m else 'al abrir'}: {(d - timedelta(minutes=m)):%d/%m %I:%M %p}"
+                    for m, lbl in RECORDATORIOS if d - timedelta(minutes=m) > datetime.now(VE)]
+            telegram(cfg, f"✅ Preventa guardada: {fmt_fecha(d)}\n\nTe aviso:\n" + ("\n".join(prox) or "• (ya pasó)"))
+        elif cmd == "/link" and arg:
+            p["link"] = arg.strip()
+            save_preventa(p)
+            telegram(cfg, f"✅ Link guardado: {p['link']}")
+        elif cmd == "/donde" and arg:
+            p["donde"] = arg.strip()
+            save_preventa(p)
+            telegram(cfg, f"✅ Guardado: se vende por {p['donde']}")
+        elif cmd == "/nota" and arg:
+            p["nota"] = arg.strip()
+            save_preventa(p)
+            telegram(cfg, "✅ Nota guardada.")
+        elif cmd == "/borrar":
+            save_preventa({})
+            telegram(cfg, "🗑 Fecha y datos de la preventa borrados.")
+        elif cmd == "/estado":
+            fecha = fmt_fecha(datetime.fromisoformat(p["inicio"])) if p.get("inicio") else "todavía no hay fecha"
+            telegram(cfg, f"📊 Estado del vigilante\n\n🗓 Preventa: {fecha}\n📍 Dónde: {p.get('donde', '—')}\n"
+                          f"🔗 Link: {p.get('link', '—')}\n📝 Nota: {p.get('nota', '—')}\n\n"
+                          f"🔎 Última revisión: {state.get('ultima_revision', '—')} (UTC)\n"
+                          f"Vigilando {len(cfg['news_queries'])} búsquedas de noticias y {len(cfg['pages'])} páginas.")
+        elif cmd in ("/start", "/ayuda", "/help"):
+            telegram(cfg, AYUDA)
+
+
+def save_preventa(p):
+    PREVENTA.write_text(json.dumps(p, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def check_news(cfg, state):
@@ -198,8 +345,13 @@ def main():
         alert(cfg, "PRUEBA vigilante Rawayana", "Si ves esto, los avisos funcionan.", "https://rawayana.com", prueba=True)
         return
     state = load_json(STATE, {})
+    if IN_CLOUD:
+        process_commands(cfg, state)  # solo la nube responde comandos (evita respuestas dobles)
+    check_reminders(cfg, state)
     check_news(cfg, state)
     check_pages(cfg, state)
+    if IN_CLOUD:
+        process_commands(cfg, state)  # segunda pasada: responde rapido si escribiste durante la revision
     state["ultima_revision"] = datetime.now().isoformat(timespec="seconds")
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
     log("revision ok")
