@@ -48,21 +48,23 @@ jobs:
           guardar() {
             git add estado.json preventa.json 2>/dev/null || true
             git diff --cached --quiet || git commit -q -m "estado $(date -u +%Y-%m-%dT%H:%MZ)"
-            git pull -q --rebase -X theirs || git rebase --abort || true
+            git pull -q --rebase --autostash -X theirs || git rebase --abort || true
             git push -q || true
           }
           fin=$((SECONDS + 340*60))
           i=0
           while [ $SECONDS -lt $fin ]; do
             # trae la fecha de preventa si Claude la subio desde la PC
+            # y la configuracion / codigo nuevos, sin tener que reiniciar el bucle
             git fetch -q origin main || true
             if git diff --quiet HEAD -- preventa.json; then
               git checkout -q origin/main -- preventa.json 2>/dev/null || true
             fi
+            git checkout -q origin/main -- config.json vigilante.py 2>/dev/null || true
             python vigilante.py || echo "fallo una revision, sigo"
             i=$((i + 1))
             if [ -n "$(git status --porcelain preventa.json)" ] || [ $((i % 10)) -eq 0 ]; then guardar; fi
-            sleep 120
+            sleep 75
           done
           guardar
           tail -n 30 registro.log || true

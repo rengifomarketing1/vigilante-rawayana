@@ -1,50 +1,137 @@
 {
-    "telegram_bot_token":  "",
-    "telegram_chat_id":  "",
-    "news_queries":  [
-                         "Rawayana preventa",
-                         "Rawayana entradas Caracas",
-                         "Rawayana boletos Monumental",
-                         "Rawayana tickets Venezuela 2027",
-                         "Rawayana Banesco",
-                         "Banesco preventa concierto",
-                         "Concerts Music Venezuela Rawayana",
-                         "58 Nation Rawayana",
-                         "Rawayana \"Dónde es el after\" Caracas"
-                     ],
-    "news_keywords":  [
-                          "preventa",
-                          "pre-venta",
-                          "entradas",
-                          "boletos",
-                          "boletería",
-                          "boleteria",
-                          "tickets",
-                          "venta",
-                          "banesco",
-                          "taquilla",
-                          "precios"
-                      ],
-    "news_must_include_any":  [
-                                  "rawayana"
-                              ],
-    "pages":  [
-                  {
-                      "name":  "Web oficial Rawayana",
-                      "url":  "https://rawayana.com",
-                      "mode":  "links"
-                  },
-                  {
-                      "name":  "Ticketplate",
-                      "url":  "https://ticketplate.com",
-                      "mode":  "keyword",
-                      "keyword":  "rawayana"
-                  },
-                  {
-                      "name":  "Banesco (inicio)",
-                      "url":  "https://www.banesco.com/",
-                      "mode":  "keyword",
-                      "keyword":  "rawayana"
-                  }
-              ]
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "news_queries": [
+    "Rawayana preventa",
+    "Rawayana entradas Caracas",
+    "Rawayana boletos Monumental",
+    "Rawayana tickets Venezuela 2027",
+    "Rawayana Banesco",
+    "Banesco preventa concierto",
+    "Concerts Music Venezuela Rawayana",
+    "58 Nation Rawayana",
+    "Rawayana \"Dónde es el after\" Caracas",
+    "Rawayana Ticketmundo",
+    "Ticketmundo preventa Rawayana",
+    "Ticketmundo Monumental Caracas 2027"
+  ],
+  "news_keywords": [
+    "preventa",
+    "pre-venta",
+    "entradas",
+    "boletos",
+    "boletería",
+    "boleteria",
+    "tickets",
+    "venta",
+    "banesco",
+    "taquilla",
+    "precios",
+    "ticketmundo"
+  ],
+  "news_must_include_any": [
+    "rawayana"
+  ],
+  "pages": [
+    {
+      "name": "Web oficial Rawayana",
+      "url": "https://rawayana.com",
+      "mode": "links"
+    },
+    {
+      "name": "Ticketplate",
+      "url": "https://ticketplate.com",
+      "mode": "keyword",
+      "keyword": "rawayana"
+    },
+    {
+      "name": "Banesco (inicio)",
+      "url": "https://www.banesco.com/",
+      "mode": "keyword",
+      "keyword": "rawayana"
+    },
+    {
+      "name": "Ticketmundo (.com.ve)",
+      "url": "https://www.ticketmundo.com.ve/",
+      "mode": "keyword",
+      "keyword": "rawayana"
+    },
+    {
+      "name": "Ticketmundo (.com)",
+      "url": "https://www.ticketmundo.com/",
+      "mode": "keyword",
+      "keyword": "rawayana"
+    },
+    {
+      "name": "Ticketmundo Conciertos",
+      "url": "https://conciertos.ticketmundo.com.ve/",
+      "mode": "keyword",
+      "keyword": "rawayana"
+    },
+    {
+      "name": "Ticketmundo rawayana",
+      "url": "https://rawayana.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayana2027",
+      "url": "https://rawayana2027.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanaenvenezuela",
+      "url": "https://rawayanaenvenezuela.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanaencaracas",
+      "url": "https://rawayanaencaracas.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanavenezuela",
+      "url": "https://rawayanavenezuela.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanacaracas",
+      "url": "https://rawayanacaracas.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanave",
+      "url": "https://rawayanave.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanatour",
+      "url": "https://rawayanatour.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanatour2027",
+      "url": "https://rawayanatour2027.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo rawayanamonumental",
+      "url": "https://rawayanamonumental.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo dondeeselafter",
+      "url": "https://dondeeselafter.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo dondeeselafter2027",
+      "url": "https://dondeeselafter2027.ticketmundo.com.ve/",
+      "mode": "existe"
+    },
+    {
+      "name": "Ticketmundo dondeeselaftertour",
+      "url": "https://dondeeselaftertour.ticketmundo.com.ve/",
+      "mode": "existe"
+    }
+  ]
 }

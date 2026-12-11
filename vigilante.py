@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -389,12 +390,24 @@ def check_pages(cfg, state):
     pages_state = state.setdefault("pages", {})
     for p in cfg["pages"]:
         name, url = p["name"], p["url"]
+        prev = pages_state.get(url)
+        if p.get("mode") == "existe":  # paginas que aun no existen: avisa el dia que aparezcan
+            try:
+                fetch(url, timeout=12)
+                existe = True
+            except urllib.error.HTTPError as e:
+                existe = e.code < 500 and e.code != 404
+            except Exception:
+                existe = False
+            pages_state[url] = {"existe": existe}
+            if existe and prev is not None and not prev.get("existe"):
+                alert(cfg, f"¡Apareció la página {name}!", "Puede ser la venta de Rawayana. Entra ya.", url)
+            continue
         try:
             html = fetch(url)
         except Exception as e:
             log(f"pagina error ({name}): {e}")
             continue
-        prev = pages_state.get(url)
         if p.get("mode") == "keyword":
             found = p["keyword"].lower() in html.lower()
             pages_state[url] = {"found": found}
