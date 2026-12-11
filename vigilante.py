@@ -80,7 +80,7 @@ def telegram(cfg, text):
     # En GitHub el token y el chat vienen de los "secrets" (variables de entorno)
     token = os.environ.get("TELEGRAM_BOT_TOKEN") or cfg.get("telegram_bot_token", "")
     chat = os.environ.get("TELEGRAM_CHAT_ID") or str(cfg.get("telegram_chat_id", ""))
-    token, chat = token.strip(), chat.strip()
+    token, chat = token.strip("﻿ \r\n\t"), chat.strip("﻿ \r\n\t")
     if not token or not chat:
         return False
     data = urllib.parse.urlencode({"chat_id": chat, "text": text, "disable_web_page_preview": "false"}).encode()
