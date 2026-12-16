@@ -365,7 +365,7 @@ AYUDA = ("🤖 Vigilante Rawayana — comandos:\n\n"
          "/estado → qué sé hasta ahora.\n"
          "/borrar → borra la fecha guardada.\n"
          "/ok → para el modo insistente (cuando te estoy avisando algo urgente).\n\n"
-         "👥 Otras personas: que abran el bot y toquen Iniciar; te llega su solicitud.\n"
+         "👥 Otras personas: que abran el bot y toquen Iniciar (quedan suscritas solas, sin llamada).\n"
          "/aprobar ID · /rechazar ID · /quitar ID · /personas (lista)\n\n"
          "Reviso cada ~5 minutos, así que la respuesta puede tardar unos minutos.")
 
@@ -375,6 +375,15 @@ def process_commands(cfg, state):
     chat = (os.environ.get("TELEGRAM_CHAT_ID") or str(cfg.get("telegram_chat_id", ""))).strip("﻿ \r\n\t")
     if not token or not chat:
         return
+    if cfg.get("bot_abierto", True) and state.get("solicitudes"):  # modo abierto: aprueba a quienes esperaban
+        p = load_json(PREVENTA, {})
+        fecha = fmt_fecha(datetime.fromisoformat(p["inicio"])) if p.get("inicio") else "aún sin fecha"
+        subs = state.setdefault("suscriptores", [])
+        for cid in state.pop("solicitudes"):
+            if cid not in subs:
+                subs.append(cid)
+                telegram(cfg, f"🎉 ¡Listo! Ya recibes los avisos de las entradas de Rawayana.\n\n🗓 Venta: {fecha}\n"
+                              f"📍 {p.get('donde', '—')}\n\n/estado → datos · /salir → dejar de recibir", chat=str(cid))
     off = state.get("tg_offset", 0)
     try:
         upd = json.loads(fetch(f"https://api.telegram.org/bot{token}/getUpdates?timeout=0&offset={off}"))
@@ -404,7 +413,21 @@ def process_commands(cfg, state):
                     telegram(cfg, f"📊 Rawayana Caracas\n\n🗓 Venta: {fecha}\n📍 {p.get('donde', '—')}\n🔗 {p.get('link', '—')}\n📝 {p.get('nota', '—')}", chat=quien)
                 else:
                     telegram(cfg, "✅ Ya estás recibiendo los avisos de Rawayana.\n/estado → datos de la venta\n/salir → dejar de recibir avisos", chat=quien)
-            elif int(quien) not in pend:
+            elif cfg.get("bot_abierto", True) and cmd not in ("/stop", "/salir"):
+                # modo abierto: cualquiera que escriba al bot queda suscrito (sin llamada ni insistencia)
+                if int(quien) in pend:
+                    pend.remove(int(quien))
+                subs.append(int(quien))
+                p = load_json(PREVENTA, {})
+                fecha = fmt_fecha(datetime.fromisoformat(p["inicio"])) if p.get("inicio") else "aún sin fecha"
+                telegram(cfg, f"🎉 ¡Listo, {nombre.split()[0]}! Ya recibes los avisos de las entradas de Rawayana.\n\n"
+                              f"🗓 Venta: {fecha}\n📍 {p.get('donde', '—')}\n📝 {p.get('nota', '')}\n\n"
+                              "Te aviso 24 h, 3 h, 1 h, 30 min, 10 min antes y al abrir, y si hay cambios importantes.\n"
+                              "/estado → datos de la venta · /salir → dejar de recibir avisos", chat=quien)
+                n = len(subs)
+                if n <= 20 or n % 25 == 0:  # no llenarte el chat si se une mucha gente
+                    telegram(cfg, f"👤 {nombre}{f' (@{usuario})' if usuario else ''} se unió a los avisos. Total: {n} persona(s) además de ti.")
+            elif int(quien) not in pend and cmd not in ("/stop", "/salir"):
                 pend.append(int(quien))
                 telegram(cfg, "🙌 Hola. Le pedí permiso a Roger para mandarte los avisos de las entradas de Rawayana. Te escribo apenas te apruebe.", chat=quien)
                 telegram(cfg, f"👤 {nombre}{f' (@{usuario})' if usuario else ''} quiere recibir los avisos.\n\nPara aprobar: /aprobar {quien}\nPara rechazar: /rechazar {quien}")
