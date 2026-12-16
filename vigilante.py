@@ -77,8 +77,8 @@ $t = New-Object Windows.UI.Notifications.ToastNotification $x
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)
 """
     try:
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                       capture_output=True, timeout=30, creationflags=0x08000000)
+        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
     except Exception as e:
         log(f"toast error: {e}")
 
@@ -187,8 +187,71 @@ def alert(cfg, title, body, link="", prueba=False):
             f.write(json.dumps({"fecha": datetime.now().isoformat(timespec="seconds"), "titulo": title,
                                 "detalle": body, "link": link}, ensure_ascii=False) + "\n")
     toast(title, f"{body}\n{link}"[:250])
-    telegram(cfg, f"🚨🎟️ {title.upper()}\n\n{body}\n\n👉 Ábrelo YA: {link}\n\n"
-                  "Si ya sabes la fecha de la preventa, mándame:\n/fecha 15/01/2027 10:00".strip())
+    if prueba:  # en la PC solo Telegram de prueba; los avisos reales por Telegram los manda la nube (evita duplicados)
+        telegram(cfg, f"🧪 {title}\n\n{body}\n{link}")
+
+
+# ------------------------------------------------- noticias sin repeticiones
+STOP = set("""para como cual cuales cuando donde desde entre este esta estos estas sobre todo todos todas
+tras pero porque segun sera seran sus nuevo nueva nuevos nuevas mas muy hasta hace tiene tienen aqui
+asi esto eso esos esas solo cada otro otra otros otras conoce conozca revela revelan mira sabe
+rawayana venezuela noticia noticias video""".split())
+URGENTE_RE = re.compile(r"agotad|nueva fecha|cambi[oa] de fecha|suspend|cancel|posterg|adelant|"
+                        r"ya (est[aá]n )?(a la )?venta|inici[oó] la (pre)?venta|abri[oó] la (pre)?venta|"
+                        r"preventa (hoy|abre|inicia)|cuarta fecha|nuevo concierto", re.I)
+RESUMEN_CADA = 6 * 3600  # como maximo un resumen de noticias cada 6 horas
+
+
+def _tokens(title):
+    import unicodedata
+    t = title.rsplit(" - ", 1)[0].lower()  # quita el nombre del medio
+    t = "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
+    return {w for w in re.findall(r"[a-z0-9]{4,}", t) if w not in STOP}
+
+
+def _parecida(tok, otros, umbral=0.3):
+    for o in otros:
+        o = set(o)
+        if tok and o and len(tok & o) / len(tok | o) >= umbral:
+            return True
+    return False
+
+
+def avisar_noticias(cfg, state, hits):
+    """Agrupa noticias: la misma historia en varios medios = 1 aviso; maximo un resumen cada 6 h."""
+    ahora = time.time()
+    memoria = [m for m in state.get("news_alerted", []) if ahora - m["t"] < 10 * 86400]
+    pendientes = state.get("news_pending", [])
+    urgentes = []
+    for title, link, pub in hits:
+        tok = _tokens(title)
+        if _parecida(tok, [m["tok"] for m in memoria] + [p["tok"] for p in pendientes]):
+            log(f"noticia repetida (otro medio), no se avisa: {title}")
+            continue
+        item = {"t": ahora, "tok": sorted(tok), "title": title, "link": link, "pub": pub}
+        (urgentes if URGENTE_RE.search(title) else pendientes).append(item)
+    for u in urgentes:  # cambios importantes: aviso inmediato y fuerte
+        memoria.append(u)
+        if IN_CLOUD:
+            critico(cfg, "Rawayana: noticia importante", u["title"], u["link"],
+                    voz="Atención Roger. Hay una noticia importante sobre las entradas de Rawayana. Revisa Telegram.")
+        else:
+            toast("Rawayana: noticia importante", u["title"])
+    if pendientes and ahora - state.get("news_last_sent", 0) >= RESUMEN_CADA:
+        lineas = "\n\n".join(f"• {p['title']}\n  {p['link']}" for p in pendientes[:5])
+        extra = f"\n\n(+{len(pendientes) - 5} más)" if len(pendientes) > 5 else ""
+        titulo = "Rawayana: noticia nueva" if len(pendientes) == 1 else f"Rawayana: {len(pendientes)} noticias nuevas"
+        log(f"RESUMEN noticias: {len(pendientes)}")
+        if IN_CLOUD:
+            telegram(cfg, f"📰 {titulo}\n\n{lineas}{extra}\n\n(Las repetidas en otros medios no te las mando.)")
+            ntfy(cfg, titulo, pendientes[0]["title"], pendientes[0]["link"])
+        else:
+            toast(titulo, pendientes[0]["title"])
+        memoria.extend(pendientes)
+        pendientes = []
+        state["news_last_sent"] = ahora
+    state["news_alerted"] = memoria[-300:]
+    state["news_pending"] = pendientes
 
 
 # ---------------------------------------------------------------- preventa
@@ -378,12 +441,7 @@ def check_news(cfg, state):
     state["news_seen"] = list(seen)[-3000:]
     state["news_queries_baselined"] = sorted(baselined)
     state["news_baseline_done"] = True
-    for title, link, pub in new_hits[:5]:
-        try:
-            pub = parsedate_to_datetime(pub).astimezone().strftime("%d/%m %H:%M")
-        except Exception:
-            pass
-        alert(cfg, "Rawayana: noticia nueva sobre entradas", f"{title} ({pub})", link)
+    avisar_noticias(cfg, state, new_hits)
 
 
 def check_pages(cfg, state):
