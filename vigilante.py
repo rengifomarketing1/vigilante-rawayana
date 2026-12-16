@@ -83,10 +83,35 @@ $t = New-Object Windows.UI.Notifications.ToastNotification $x
         log(f"toast error: {e}")
 
 
-def telegram(cfg, text):
+ESTADO_RAW = "https://raw.githubusercontent.com/rengifomarketing1/vigilante-rawayana/main/estado.json"
+_SUBS_CACHE = None
+
+
+def suscriptores():
+    """Chats aprobados (ademas de Roger) que reciben los avisos."""
+    global _SUBS_CACHE
+    if _STATE is not None:
+        return list(_STATE.get("suscriptores", []))
+    if _SUBS_CACHE is None:  # en la PC: lee la lista de la nube
+        try:
+            _SUBS_CACHE = json.loads(fetch(ESTADO_RAW + f"?t={int(time.time())}", timeout=15)).get("suscriptores", [])
+        except Exception:
+            _SUBS_CACHE = []
+    return list(_SUBS_CACHE)
+
+
+def aviso_todos(cfg, text):
+    """Manda un aviso a Roger y a todas las personas aprobadas."""
+    ok = telegram(cfg, text)
+    for c in suscriptores():
+        telegram(cfg, text, chat=str(c))
+    return ok
+
+
+def telegram(cfg, text, chat=None):
     # En GitHub el token y el chat vienen de los "secrets" (variables de entorno)
     token = os.environ.get("TELEGRAM_BOT_TOKEN") or cfg.get("telegram_bot_token", "")
-    chat = os.environ.get("TELEGRAM_CHAT_ID") or str(cfg.get("telegram_chat_id", ""))
+    chat = chat or os.environ.get("TELEGRAM_CHAT_ID") or str(cfg.get("telegram_chat_id", ""))
     token, chat = token.strip("﻿ \r\n\t"), chat.strip("﻿ \r\n\t")
     if not token or not chat:
         return False
@@ -147,6 +172,8 @@ def llamar(cfg, texto):
 def critico(cfg, title, body, link="", voz=None):
     """Aviso importante: Telegram + ntfy urgente + llamada, y activa el modo insistente (solo en la nube)."""
     telegram(cfg, f"🚨🚨🚨 {title.upper()}\n\n{body}\n\n👉 {link}\n\nResponde /ok para que deje de insistir.")
+    for c in suscriptores():  # a los demas: el aviso fuerte una vez (sin insistir)
+        telegram(cfg, f"🚨🚨🚨 {title.upper()}\n\n{body}\n\n👉 {link}", chat=str(c))
     ntfy(cfg, title, body, link, urgente=True)
     llamar(cfg, voz or f"Atención Roger. {title}. Revisa Telegram ya.")
     if _STATE is not None:
@@ -243,7 +270,7 @@ def avisar_noticias(cfg, state, hits):
         titulo = "Rawayana: noticia nueva" if len(pendientes) == 1 else f"Rawayana: {len(pendientes)} noticias nuevas"
         log(f"RESUMEN noticias: {len(pendientes)}")
         if IN_CLOUD:
-            telegram(cfg, f"📰 {titulo}\n\n{lineas}{extra}\n\n(Las repetidas en otros medios no te las mando.)")
+            aviso_todos(cfg, f"📰 {titulo}\n\n{lineas}{extra}\n\n(Las repetidas en otros medios no te las mando.)")
             ntfy(cfg, titulo, pendientes[0]["title"], pendientes[0]["link"])
         else:
             toast(titulo, pendientes[0]["title"])
@@ -322,7 +349,7 @@ def check_reminders(cfg, state):
                "Atención Roger. En diez minutos abre la preventa de Rawayana. Prepárate.")
         critico(cfg, titulo, cuerpo.split("\n", 2)[-1], p.get("link", ""), voz=voz)
     elif IN_CLOUD:
-        telegram(cfg, cuerpo)
+        aviso_todos(cfg, cuerpo)
         ntfy(cfg, titulo, cuerpo, p.get("link", ""))
     else:
         toast(titulo, f"{fmt_fecha(t)}\n{link}")
@@ -338,6 +365,8 @@ AYUDA = ("🤖 Vigilante Rawayana — comandos:\n\n"
          "/estado → qué sé hasta ahora.\n"
          "/borrar → borra la fecha guardada.\n"
          "/ok → para el modo insistente (cuando te estoy avisando algo urgente).\n\n"
+         "👥 Otras personas: que abran el bot y toquen Iniciar; te llega su solicitud.\n"
+         "/aprobar ID · /rechazar ID · /quitar ID · /personas (lista)\n\n"
          "Reviso cada ~5 minutos, así que la respuesta puede tardar unos minutos.")
 
 
@@ -355,11 +384,55 @@ def process_commands(cfg, state):
     for u in upd.get("result", []):
         state["tg_offset"] = u["update_id"] + 1
         msg = u.get("message") or {}
-        if str(msg.get("chat", {}).get("id")) != chat:
-            continue  # solo obedece a tu chat
         text = (msg.get("text") or "").strip()
         cmd, _, arg = text.partition(" ")
         cmd = cmd.split("@")[0].lower()
+        quien = str(msg.get("chat", {}).get("id", ""))
+        if quien and quien != chat:  # otra persona: solo puede pedir unirse, salirse o ver el estado
+            subs = state.setdefault("suscriptores", [])
+            pend = state.setdefault("solicitudes", [])
+            nombre = " ".join(x for x in [msg.get("from", {}).get("first_name", ""), msg.get("from", {}).get("last_name", "")] if x) or "Alguien"
+            usuario = msg.get("from", {}).get("username")
+            if int(quien) in subs:
+                if cmd in ("/stop", "/salir"):
+                    subs.remove(int(quien))
+                    telegram(cfg, "👋 Listo, ya no te mandaré avisos. Escribe /start si quieres volver.", chat=quien)
+                    telegram(cfg, f"ℹ️ {nombre} se salió de los avisos.")
+                elif cmd == "/estado":
+                    p = load_json(PREVENTA, {})
+                    fecha = fmt_fecha(datetime.fromisoformat(p["inicio"])) if p.get("inicio") else "todavía no hay fecha"
+                    telegram(cfg, f"📊 Rawayana Caracas\n\n🗓 Venta: {fecha}\n📍 {p.get('donde', '—')}\n🔗 {p.get('link', '—')}\n📝 {p.get('nota', '—')}", chat=quien)
+                else:
+                    telegram(cfg, "✅ Ya estás recibiendo los avisos de Rawayana.\n/estado → datos de la venta\n/salir → dejar de recibir avisos", chat=quien)
+            elif int(quien) not in pend:
+                pend.append(int(quien))
+                telegram(cfg, "🙌 Hola. Le pedí permiso a Roger para mandarte los avisos de las entradas de Rawayana. Te escribo apenas te apruebe.", chat=quien)
+                telegram(cfg, f"👤 {nombre}{f' (@{usuario})' if usuario else ''} quiere recibir los avisos.\n\nPara aprobar: /aprobar {quien}\nPara rechazar: /rechazar {quien}")
+            continue
+        if cmd in ("/aprobar", "/rechazar", "/quitar") and arg.strip().lstrip("-").isdigit():
+            cid = int(arg.strip())
+            subs = state.setdefault("suscriptores", [])
+            pend = state.setdefault("solicitudes", [])
+            if cid in pend:
+                pend.remove(cid)
+            if cmd == "/aprobar":
+                if cid not in subs:
+                    subs.append(cid)
+                p = load_json(PREVENTA, {})
+                fecha = fmt_fecha(datetime.fromisoformat(p["inicio"])) if p.get("inicio") else "aún sin fecha"
+                telegram(cfg, f"🎉 Roger te aprobó. Desde ahora recibes los avisos de las entradas de Rawayana.\n\n🗓 Venta: {fecha}\n📍 {p.get('donde', '—')}\n📝 {p.get('nota', '')}\n\nTe aviso 24 h, 3 h, 1 h, 30 min, 10 min antes y al abrir.\n/estado → datos · /salir → dejar de recibir", chat=str(cid))
+                telegram(cfg, f"✅ Aprobado. Ahora son {len(subs)} persona(s) además de ti.")
+            else:
+                if cid in subs:
+                    subs.remove(cid)
+                telegram(cfg, "🗑 Listo, esa persona no recibirá avisos.")
+            continue
+        if cmd == "/personas":
+            subs = state.get("suscriptores", [])
+            pend = state.get("solicitudes", [])
+            telegram(cfg, f"👥 Reciben avisos además de ti: {len(subs)}\n" + "\n".join(f"• {c} → /quitar {c}" for c in subs) +
+                          (f"\n\n⏳ Esperando aprobación: {len(pend)}\n" + "\n".join(f"• /aprobar {c}" for c in pend) if pend else ""))
+            continue
         p = load_json(PREVENTA, {})
         if cmd == "/fecha":
             d = parse_fecha(arg)
